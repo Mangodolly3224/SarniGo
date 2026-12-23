@@ -1,0 +1,8 @@
+rules_version = '2';
+service cloud.firestore { match /databases/{database}/documents {
+function signed() { return request.auth != null; }
+function admin() { return signed() && request.auth.token.admin == true; }
+match /users/{uid} { allow read: if signed() && (request.auth.uid == uid || admin()); allow write: if admin(); }
+match /products/{id} { allow read: if signed(); allow write: if admin(); }
+match /orders/{id} { allow read: if signed() && (resource.data.customerUid == request.auth.uid || resource.data.merchantUid == request.auth.uid || resource.data.riderUid == request.auth.uid || admin()); allow write: if admin(); }
+} }
