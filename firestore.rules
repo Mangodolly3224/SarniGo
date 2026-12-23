@@ -3,6 +3,17 @@ service cloud.firestore { match /databases/{database}/documents {
 function signed() { return request.auth != null; }
 function admin() { return signed() && request.auth.token.admin == true; }
 match /users/{uid} { allow read: if signed() && (request.auth.uid == uid || admin()); allow write: if admin(); }
+match /users/{uid}/testOrders/{id} {
+ allow read: if signed() && request.auth.uid == uid;
+ allow create: if signed() && request.auth.uid == uid
+ && request.resource.data.keys().hasOnly(['description','createdAt','status'])
+ && request.resource.data.description is string
+ && request.resource.data.description.size() > 0
+ && request.resource.data.description.size() <= 200
+ && request.resource.data.createdAt == request.time
+ && request.resource.data.status == 'Test only';
+ allow delete: if signed() && request.auth.uid == uid;
+ }
 match /products/{id} { allow read: if signed(); allow write: if admin(); }
 match /orders/{id} { allow read: if signed() && (resource.data.customerUid == request.auth.uid || resource.data.merchantUid == request.auth.uid || resource.data.riderUid == request.auth.uid || admin()); allow write: if admin(); }
 } }
