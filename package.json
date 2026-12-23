@@ -1,0 +1,10 @@
+{
+  "name": "sarnigo",
+  "version": "1.6.0",
+  "private": true,
+  "dependencies": {
+    "@capacitor/core": "7.4.4",
+    "@capacitor/android": "7.4.4",
+    "@capacitor/cli": "7.4.4"
+  }
+}
