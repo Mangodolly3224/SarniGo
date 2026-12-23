@@ -11,3 +11,7 @@ el("authForm").onsubmit=e=>{e.preventDefault();login(false)};
 el("authRegister").onclick=()=>login(true);
 el("authLogout").onclick=()=>signOut(auth).catch(()=>el("authStatus").textContent="Sign out failed");
 onAuthStateChanged(auth,user=>{el("authStatus").textContent=user?"Signed in as "+user.email:"Not signed in";el("authForm").hidden=!!user;el("authLogout").hidden=!user;},()=>el("authStatus").textContent="Authentication unavailable");
+
+import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+const cloudStatus=document.createElement("p");panel.append(cloudStatus);
+onAuthStateChanged(auth,async user=>{cloudStatus.textContent="";if(!user)return;try{await getDoc(doc(getFirestore(auth.app),"users",user.uid));if(auth.currentUser?.uid===user.uid)cloudStatus.textContent="Cloud database reachable.";}catch(e){if(auth.currentUser?.uid===user.uid)cloudStatus.textContent="Cloud database check: "+e.code;}});
