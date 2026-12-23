@@ -4,10 +4,14 @@ on:
   push:
     paths:
       - 'www/**'
+      - '.github/workflows/pages.yml'
 permissions:
   contents: read
   pages: write
   id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
 jobs:
   deploy:
     runs-on: ubuntu-latest
