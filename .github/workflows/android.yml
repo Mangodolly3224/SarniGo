@@ -7,6 +7,11 @@ on:
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/android.yml'
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -23,6 +28,10 @@ jobs:
       - run: npm install
       - run: npx cap add android
       - run: npx cap sync android
+      - name: Set release version
+        run: |
+          sed -i -E "s/versionCode [0-9]+/versionCode $((1000 + GITHUB_RUN_NUMBER))/" android/app/build.gradle
+          sed -i -E 's/versionName "[^"]+"/versionName "3.0.'"${GITHUB_RUN_NUMBER}"'"/' android/app/build.gradle
       - run: cd android && ./gradlew assembleRelease
       - name: Sign and verify APK
         env:
@@ -45,3 +54,9 @@ jobs:
           name: SarniGo-release
           path: SarniGo-release.apk
           if-no-files-found: error
+      - name: Publish signed APK
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "android-3.0.${GITHUB_RUN_NUMBER}" SarniGo-release.apk --title "SarniGo Android 3.0.${GITHUB_RUN_NUMBER}" --notes "Signed Android build; production functionality is not yet certified." --prerelease
