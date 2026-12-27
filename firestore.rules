@@ -3,7 +3,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signed() { return request.auth != null; }
     function admin() { return signed() && request.auth.token.admin == true; }
-
+    function ownsShop(shopId) {
+      return signed() && get(/databases/$(database)/documents/shops/$(shopId)).data.ownerUid == request.auth.uid
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.active == true;
+    }
+    function activeRider() {
+      return signed() && exists(/databases/$(database)/documents/riders/$(request.auth.uid))
+        && get(/databases/$(database)/documents/riders/$(request.auth.uid)).data.active == true;
+    }
     match /users/{uid} {
       allow read: if signed() && (request.auth.uid == uid || admin());
       allow write: if admin();
@@ -19,47 +26,70 @@ service cloud.firestore {
         && request.resource.data.status == 'Test only';
       allow delete: if signed() && request.auth.uid == uid;
     }
-
-    // Shop owners may submit applications, but cannot publish or edit their own status.
     match /shopApplications/{applicationId} {
       allow create: if signed()
-        && request.resource.data.keys().hasOnly([
-          'ownerUid','shopName','ownerName','phone','email','category',
-          'address','description','items','status','createdAt'
-        ])
+        && request.resource.data.keys().hasOnly(['ownerUid','shopName','ownerName','phone','email','category','address','description','items','status','createdAt'])
         && request.resource.data.ownerUid == request.auth.uid
-        && request.resource.data.shopName is string
-        && request.resource.data.shopName.size() >= 2
-        && request.resource.data.shopName.size() <= 80
-        && request.resource.data.ownerName is string
-        && request.resource.data.phone is string
-        && request.resource.data.address is string
-        && request.resource.data.address.size() >= 5
-        && request.resource.data.items is list
-        && request.resource.data.items.size() <= 30
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.shopName is string && request.resource.data.shopName.size() >= 2 && request.resource.data.shopName.size() <= 80
+        && request.resource.data.ownerName is string && request.resource.data.phone is string
+        && request.resource.data.address is string && request.resource.data.address.size() >= 5
+        && request.resource.data.items is list && request.resource.data.items.size() <= 30
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
       allow read: if admin() || (signed() && resource.data.ownerUid == request.auth.uid);
       allow update, delete: if admin();
     }
-
-    // Only active verified shops and products are visible publicly.
+    match /riderApplications/{applicationId} {
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['ownerUid','fullName','phone','serviceArea','status','createdAt'])
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.fullName is string && request.resource.data.fullName.size() >= 2
+        && request.resource.data.phone is string && request.resource.data.serviceArea is string
+        && request.resource.data.status == 'pending' && request.resource.data.createdAt == request.time;
+      allow read: if admin() || (signed() && resource.data.ownerUid == request.auth.uid);
+      allow update, delete: if admin();
+    }
     match /shops/{shopId} {
-      allow read: if resource.data.active == true || admin();
+      allow read: if resource.data.active == true || admin() || (signed() && resource.data.ownerUid == request.auth.uid);
       allow write: if admin();
     }
     match /products/{productId} {
       allow read: if resource.data.active == true || admin();
       allow write: if admin();
     }
-
+    match /riders/{riderId} {
+      allow read: if admin() || (signed() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if admin();
+    }
     match /orders/{orderId} {
       allow read: if signed() && (
         resource.data.customerUid == request.auth.uid ||
         resource.data.merchantUid == request.auth.uid ||
         resource.data.riderUid == request.auth.uid || admin()
       );
-      allow write: if admin();
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['customerUid','customerName','deliveryAddress','shopId','shopName','merchantUid','items','subtotal','deliveryFee','total','status','etaMinutes','createdAt'])
+        && request.resource.data.customerUid == request.auth.uid
+        && request.resource.data.deliveryAddress is string && request.resource.data.deliveryAddress.size() >= 5
+        && request.resource.data.shopId is string
+        && ownsShop(request.resource.data.shopId)
+        && request.resource.data.merchantUid == get(/databases/$(database)/documents/shops/$(request.resource.data.shopId)).data.ownerUid
+        && request.resource.data.items is list && request.resource.data.items.size() > 0
+        && request.resource.data.items.size() <= 30
+        && request.resource.data.subtotal is number && request.resource.data.deliveryFee is number
+        && request.resource.data.total == request.resource.data.subtotal + request.resource.data.deliveryFee
+        && request.resource.data.status == 'placed'
+        && request.resource.data.etaMinutes == null
+        && request.resource.data.createdAt == request.time;
+      allow update: if admin()
+        || (signed() && resource.data.merchantUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+          && ((resource.data.status == 'placed' && request.resource.data.status in ['accepted','rejected'])
+            || (resource.data.status == 'accepted' && request.resource.data.status == 'ready')))
+        || (signed() && resource.data.riderUid == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','updatedAt'])
+          && ((resource.data.status == 'assigned' && request.resource.data.status == 'picked_up')
+            || (resource.data.status == 'picked_up' && request.resource.data.status == 'delivered')));
+      allow delete: if admin();
     }
   }
 }
