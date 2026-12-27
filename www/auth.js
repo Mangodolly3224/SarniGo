@@ -125,14 +125,23 @@ $("shopForm").addEventListener("submit", async event => {
 async function loadDirectory() {
   const host = $("directory");
   try {
-    const snap = await getDocs(query(collection(db, "shops"), where("active", "==", true), orderBy("shopName")));
+    const snap = await getDocs(query(collection(db, "shops"), where("active", "==", true)));
+    const productSnap = await getDocs(query(collection(db, "products"), where("active", "==", true)));
+    const productsByShop = new Map();
+    productSnap.forEach(productDoc => {
+      const product = productDoc.data();
+      const list = productsByShop.get(product.shopId) || [];
+      list.push(product);
+      productsByShop.set(product.shopId, list);
+    });
     host.replaceChildren();
     if (snap.empty) {
       host.append(node("p", "No verified shops listed yet. Be the first to list your shop.", "muted"));
       message("directoryStatus", "0 verified shops");
       return;
     }
-    snap.forEach(shopDoc => {
+    const shops = snap.docs.slice().sort((a, b) => String(a.data().shopName || "").localeCompare(String(b.data().shopName || "")));
+    shops.forEach(shopDoc => {
       const shop = shopDoc.data();
       const card = node("article", undefined, "shop");
       card.append(node("h3", shop.shopName));
@@ -140,6 +149,13 @@ async function loadDirectory() {
       if (shop.description) card.append(node("p", shop.description));
       const contact = node("p", "Contact: " + shop.phone);
       card.append(contact);
+      const products = productsByShop.get(shopDoc.id) || [];
+      if (products.length) {
+        card.append(node("h4", "Verified items"));
+        products.forEach(product => card.append(node("p", product.name + " — ₹" + product.price, "item")));
+      } else {
+        card.append(node("p", "Shop verified · Items awaiting listing", "muted"));
+      }
       host.append(card);
     });
     message("directoryStatus", snap.size + " verified shop(s)");
