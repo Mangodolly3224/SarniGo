@@ -247,7 +247,6 @@ function renderApplication(appDoc) {
       message("adminStatus", "Shop approved and published. " + verifiedItems.length + " item(s) published.");
       await loadApplications();
       await loadDirectory();
-window.addEventListener("sarnigo:refresh", async () => { await loadDirectory(); if (isAdmin) await loadApplications(); });
     } catch (error) { showError("adminStatus", error); }
     finally { setBusy(false); }
   });
@@ -303,3 +302,5 @@ onAuthStateChanged(auth, async user => {
   await refreshAccess(user);
 });
 await loadDirectory();
+
+window.addEventListener("sarnigo:refresh", async () => { await loadDirectory(); if (isAdmin) await loadApplications(); });
