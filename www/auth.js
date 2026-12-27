@@ -156,6 +156,26 @@ async function loadDirectory() {
       } else {
         card.append(node("p", "Shop verified · Items awaiting listing", "muted"));
       }
+      if (isAdmin) {
+        const remove = node("button", "Delete duplicate listing", "danger");
+        remove.type = "button";
+        remove.addEventListener("click", async () => {
+          if (busy) return;
+          if (!confirm("Permanently delete this shop listing and its products? This cannot be undone.")) return;
+          setBusy(true);
+          try {
+            const linked = await getDocs(query(collection(db, "products"), where("shopId", "==", shopDoc.id)));
+            const batch = writeBatch(db);
+            linked.forEach(productDoc => batch.delete(productDoc.ref));
+            batch.delete(doc(db, "shops", shopDoc.id));
+            await batch.commit();
+            message("directoryStatus", "Shop listing and " + linked.size + " linked product(s) deleted.");
+            await loadDirectory();
+          } catch (error) { showError("directoryStatus", error); }
+          finally { setBusy(false); }
+        });
+        card.append(remove);
+      }
       host.append(card);
     });
     message("directoryStatus", snap.size + " verified shop(s)");
